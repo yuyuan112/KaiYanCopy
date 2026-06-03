@@ -1,0 +1,35 @@
+﻿package com.example.kaiyancopy.ui.component
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.example.kaiyancopy.data.model.VideoUiModel
+
+@Composable
+fun VideoItem(
+    video: VideoUiModel,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = video.description,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = "${video.category} / ${video.duration}",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
