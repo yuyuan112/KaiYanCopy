@@ -1,30 +1,136 @@
 package com.example.kaiyancopy.data.repository
 
-import androidx.lifecycle.ViewModel
 import com.example.kaiyancopy.data.model.VideoUiModel
+import com.example.kaiyancopy.data.remote.KaiYanApiService
+import com.example.kaiyancopy.data.remote.dto.HomeItemDto
+import com.example.kaiyancopy.data.remote.mapper.toVideoUiModel
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class HomeRepository {
-  suspend  fun getHomeVideos(): List<VideoUiModel>{
-        return fakeVideos
+@Singleton
+class HomeRepository @Inject constructor(private val apiService: KaiYanApiService) {
+    private var cachedDiscoverVideos: List<VideoUiModel> = emptyList()
+    private var cachedMoninateVideos: List<VideoUiModel> = emptyList()
+    private var nextNominatePageUrl: String? = null
+    private var cachedDailyVideos: List<VideoUiModel> = emptyList()
+    private var nextDailyPageUrl: String? = null
+    private var cachedCommunityVideos: List<VideoUiModel> = emptyList()
+    private var nextCommunityPageUrl: String? = null
+    private  var cachedRelatedVideos: List<VideoUiModel> = emptyList()
+
+
+    suspend fun getDiscoverItem(): List<HomeItemDto> {
+        val items = apiService.getDiscover().itemList
+        cachedDiscoverVideos = items.toVideoList()
+        return items
     }
-    private val fakeVideos = listOf(
-        VideoUiModel(
-            id = 1,
-            title = "城市清晨的一分钟",
-            description = "用镜头记录城市刚醒来的样子。",
-            coverUrl = "",
-            authorName = "KaiYan",
-            category = "生活",
-            duration = "03:24"
-        ),
-        VideoUiModel(
-            id = 2,
-            title = "山野之间的风",
-            description = "一次短暂但自由的旅行记录。",
-            coverUrl = "",
-            authorName = "旅行者",
-            category = "旅行",
-            duration = "04:12"
-        )
-    )
+
+    suspend fun getNominateVideos(): List<VideoUiModel> {
+        val response = apiService.getHomeRecommend()
+        nextNominatePageUrl = response.nextPageUrl
+        val videos = response
+            .itemList.toVideoList()
+        cachedMoninateVideos = videos
+
+        return cachedMoninateVideos
+    }
+
+    suspend fun getMoreNominateVideos(): List<VideoUiModel> {
+        val url = nextNominatePageUrl ?: return emptyList()
+        val response = apiService.getHomeRecommendMore(url)
+        nextNominatePageUrl = response.nextPageUrl
+        val videos = response.itemList.toVideoList()
+        cachedMoninateVideos = cachedMoninateVideos + videos
+        return videos
+    }
+
+    suspend fun getDailyVideos(): List<VideoUiModel> {
+        val response = apiService.getDaily()
+        nextDailyPageUrl = response.nextPageUrl
+        val videos = response.itemList.toVideoList()
+        cachedDailyVideos = videos
+        return videos
+    }
+
+    suspend fun getMoreDailyVideos(): List<VideoUiModel> {
+        val url = nextDailyPageUrl ?: return emptyList()
+        val response = apiService.getDailyMore(url)
+        nextDailyPageUrl = response.nextPageUrl
+
+        val videos = response.itemList.toVideoList()
+        cachedDailyVideos = cachedDailyVideos + videos
+        return videos
+    }
+
+
+    suspend fun getVideoById(videoId: Long): VideoUiModel? {
+        return (cachedDiscoverVideos + cachedMoninateVideos + cachedDailyVideos + cachedCommunityVideos+cachedRelatedVideos)
+            .distinctBy { it.id }
+            .find { it.id == videoId }
+    }
+
+    suspend fun getCommunityVideos(): List<VideoUiModel> {
+        val response = apiService.getCommunityRecommend()
+        nextCommunityPageUrl = response.nextPageUrl
+        val videos = response.itemList.toVideoList()
+        cachedCommunityVideos = videos
+        return cachedCommunityVideos
+    }
+
+    suspend fun geCommunityVideosMore(): List<VideoUiModel> {
+        val url = nextCommunityPageUrl ?: return emptyList()
+        val response = apiService.getCommunityRecommendMore(url)
+        nextCommunityPageUrl = response.nextPageUrl
+        val videos = response.itemList.toVideoList()
+        cachedCommunityVideos += videos
+        return videos
+    }
+    suspend fun getRelatedVideos(videoId: Long): List<VideoUiModel> {
+        val videos = apiService.getRelatedVideos(videoId)
+            .itemList.toVideoList()
+        cachedRelatedVideos = videos
+        return videos
+    }
+
+
+    private fun List<HomeItemDto>.toVideoList(): List<VideoUiModel> {
+        return flatMap { item ->
+            when (item.type) {
+                "videoSmallCard" -> listOf(item.data)
+                "followCard" -> listOfNotNull(item.data.content?.data)
+                "horizontalScrollCard" -> item.data.itemList
+                    ?.flatMap { child ->
+                        when (child.type) {
+                            "videoSmallCard" -> listOf(child.data)
+                            "followCard" -> listOfNotNull(child.data.content?.data)
+                            else -> emptyList()
+                        }
+                    }
+                    .orEmpty()
+                "communityColumnsCard" -> listOfNotNull(
+                    item.data.content
+                        ?.takeIf { content -> content.type == "video" }
+                        ?.data
+                )
+                "squareCardCollection" -> item.data.itemList?.map { it.data }.orEmpty()
+                "columnCardList" -> item.data.itemList
+                    ?.flatMap { child ->
+                        when (child.type) {
+                            "videoSmallCard" -> listOf(child.data)
+                            "followCard" -> listOfNotNull(child.data.content?.data)
+                            else -> emptyList()
+                        }
+                    }
+                    .orEmpty()
+                else -> emptyList()
+            }
+                .map { it.toVideoUiModel() }
+                .filter { video ->
+                    video.id > 0 &&
+                            video.title.isNotBlank() &&
+                            video.coverUrl?.isNotBlank() == true
+                }
+                .distinctBy { it.id }
+        }
+    }
 }
